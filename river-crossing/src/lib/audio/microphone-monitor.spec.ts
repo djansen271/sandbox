@@ -15,42 +15,43 @@ describe('OnsetDetector', () => {
 	it('detects a sharp hit above the ambient level', () => {
 		const detector = new OnsetDetector();
 
-		expect(detector.detect(0.0001, 0)).toBe(false);
-		expect(detector.detect(0.12, 20)).toBe(true);
+		expect(detector.detect(0.0001, 0.0001, 0)).toBe(false);
+		expect(detector.detect(0.12, 0.01, 20)).toBe(true);
 	});
 
 	it('ignores another transient during the hit cooldown', () => {
 		const detector = new OnsetDetector();
-		detector.detect(0.0001, 0);
-		detector.detect(0.12, 20);
-		detector.detect(0.01, 40);
+		detector.detect(0.0001, 0.0001, 0);
+		detector.detect(0.12, 0.01, 20);
+		detector.detect(0.01, 0.001, 40);
 
-		expect(detector.detect(0.12, 80)).toBe(false);
+		expect(detector.detect(0.12, 0.01, 80)).toBe(false);
 	});
 
 	it('detects a new hit after the cooldown has elapsed', () => {
 		const detector = new OnsetDetector();
-		detector.detect(0.0001, 0);
-		detector.detect(0.12, 20);
-		detector.detect(0.01, 40);
+		detector.detect(0.0001, 0.0001, 0);
+		detector.detect(0.12, 0.01, 20);
+		detector.detect(0.01, 0.001, 40);
 
-		expect(detector.detect(0.12, 140)).toBe(true);
+		expect(detector.detect(0.12, 0.01, 140)).toBe(true);
 	});
 
 	it('detects a quieter hit when sensitivity is increased', () => {
 		const detector = new OnsetDetector();
 		detector.setSensitivity(10);
 
-		detector.detect(0.0001, 0);
-		expect(detector.detect(0.012, 20)).toBe(true);
+		detector.detect(0.0001, 0.0001, 0);
+		expect(detector.detect(0.012, 0.001, 20)).toBe(true);
 	});
 
-	it('detects low-amplitude input at maximum sensitivity', () => {
+	it('rejects background-level input but detects a louder hit at maximum sensitivity', () => {
 		const detector = new OnsetDetector();
 		detector.setSensitivity(10);
 
-		expect(detector.detect(0.0001, 0)).toBe(false);
-		expect(detector.detect(0.0003, 20)).toBe(true);
+		expect(detector.detect(0.00058, 0.00019, 0)).toBe(false);
+		expect(detector.detect(0.0006, 0.00019, 20)).toBe(false);
+		expect(detector.detect(0.0012, 0.0004, 40)).toBe(true);
 	});
 });
 

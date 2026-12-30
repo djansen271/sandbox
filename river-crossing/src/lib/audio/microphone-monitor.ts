@@ -29,7 +29,7 @@ export class OnsetDetector {
 	private noiseFloor = 0.0001;
 	private hasPreviousLevel = false;
 	private threshold = 0;
-	private previousLevel = 0;
+	private previousPeak = 0;
 	private lastHitAtMs = Number.NEGATIVE_INFINITY;
 	private sensitivity = 5;
 
@@ -49,32 +49,27 @@ export class OnsetDetector {
 		this.noiseFloor = 0.0001;
 		this.hasPreviousLevel = false;
 		this.threshold = 0;
-		this.previousLevel = 0;
+		this.previousPeak = 0;
 		this.lastHitAtMs = Number.NEGATIVE_INFINITY;
 	}
 
-	detect(level: number, timestampMs: number): boolean {
+	detect(peak: number, rms: number, timestampMs: number): boolean {
 		if (!this.hasPreviousLevel) {
-			this.noiseFloor = level;
-			this.previousLevel = level;
+			this.noiseFloor = rms;
+			this.previousPeak = peak;
 			this.hasPreviousLevel = true;
-			this.threshold =
-				Math.max(0.0002, this.noiseFloor * 2) * (1.5 - this.sensitivity * 0.1);
+			this.threshold = this.calculateThreshold();
 			return false;
 		}
 
-		this.threshold =
-			Math.max(0.0002, this.noiseFloor * 2) * (1.5 - this.sensitivity * 0.1);
-		const isRising =
-			level - this.previousLevel >= Math.max(0.00005, this.threshold * 0.35);
-		const isAboveThreshold = level >= this.threshold;
+		this.threshold = this.calculateThreshold();
+		const isRising = peak - this.previousPeak >= Math.max(0.0001, this.threshold * 0.35);
+		const isAboveThreshold = peak >= this.threshold;
 		const isOutsideCooldown = timestampMs - this.lastHitAtMs >= 120;
 
-		if (level < this.threshold * 1.5) {
-			this.noiseFloor = this.noiseFloor * 0.995 + level * 0.005;
-		}
-
-		this.previousLevel = level;
+		const adaptationRate = rms < this.noiseFloor ? 0.05 : 0.005;
+		this.noiseFloor = this.noiseFloor * (1 - adaptationRate) + rms * adaptationRate;
+		this.previousPeak = peak;
 
 		if (isAboveThreshold && isRising && isOutsideCooldown) {
 			this.lastHitAtMs = timestampMs;
@@ -82,6 +77,10 @@ export class OnsetDetector {
 		}
 
 		return false;
+	}
+
+	private calculateThreshold(): number {
+		return Math.max(0.0005, this.noiseFloor * 4) * (1.5 - this.sensitivity * 0.05);
 	}
 }
 
@@ -190,7 +189,7 @@ export class MicrophoneMonitor {
 		const captureTimeMs = nowMs - (this.samples.length / this.audioContext.sampleRate) * 500;
 
 		this.onLevel(level);
-		if (this.onsetDetector.detect(peak, captureTimeMs)) {
+		if (this.onsetDetector.detect(peak, level, captureTimeMs)) {
 			this.lastOnsetAtMs = captureTimeMs;
 			this.onHit({ occurredAtMs: captureTimeMs, level });
 		}
