@@ -5,6 +5,7 @@
 	import {
 		applyTimingCorrection,
 		MicrophoneMonitor,
+		type MicrophoneDiagnostics,
 		type MicrophoneHit
 	} from '#lib/audio/microphone-monitor.js';
 	import { summarizeTiming } from '#lib/audio/timing-summary.js';
@@ -24,6 +25,7 @@
 	let tempoInput = $state('96');
 	let activeBeat = $state(-1);
 	let inputLevel = $state(0);
+	let microphoneDiagnostics = $state<MicrophoneDiagnostics | null>(null);
 	let isPlaying = $state(false);
 	let isListening = $state(false);
 	let isStarting = $state(false);
@@ -61,7 +63,11 @@
 
 	onMount(() => {
 		metronome = new Metronome(scheduleBeatHighlight);
-		microphoneMonitor = new MicrophoneMonitor(handleMicrophoneHit, updateInputLevel);
+		microphoneMonitor = new MicrophoneMonitor(
+			handleMicrophoneHit,
+			updateInputLevel,
+			updateMicrophoneDiagnostics
+		);
 		restoreTimingCorrection();
 		currentTimeMs = performance.now();
 		const clockId = window.setInterval(() => {
@@ -135,14 +141,17 @@
 			microphoneMonitor.stop();
 			isListening = false;
 			inputLevel = 0;
+			microphoneDiagnostics = null;
 			return;
 		}
 
 		isStartingMicrophone = true;
+		microphoneDiagnostics = null;
 		try {
 			await microphoneMonitor.start();
 			isListening = true;
 		} catch (error) {
+			microphoneDiagnostics = null;
 			microphoneError =
 				error instanceof Error ? error.message : 'The microphone could not be started.';
 		} finally {
@@ -211,6 +220,10 @@
 
 	function updateInputLevel(level: number): void {
 		inputLevel = Math.min(1, level * 32);
+	}
+
+	function updateMicrophoneDiagnostics(diagnostics: MicrophoneDiagnostics): void {
+		microphoneDiagnostics = diagnostics;
 	}
 
 	function handleMicrophoneHit(hit: MicrophoneHit): void {
@@ -565,6 +578,57 @@
 
 				{#if microphoneError}
 					<p class="error-message mic-error" role="alert">{microphoneError}</p>
+				{/if}
+
+				{#if isListening}
+					<details class="mic-diagnostics">
+						<summary>Microphone diagnostics</summary>
+						{#if microphoneDiagnostics}
+							<div class="diagnostics-grid">
+								<div>
+									<span>Audio context</span>
+									<strong>{microphoneDiagnostics.audioContextState}</strong>
+								</div>
+								<div>
+									<span>Input track</span>
+									<strong>
+										{microphoneDiagnostics.trackState}
+										{microphoneDiagnostics.trackMuted === null
+											? ''
+											: microphoneDiagnostics.trackMuted
+												? ' · muted'
+												: ' · unmuted'}
+									</strong>
+								</div>
+								<div>
+									<span>RMS / peak</span>
+									<strong>
+										{microphoneDiagnostics.rms.toFixed(5)} /
+										{microphoneDiagnostics.peak.toFixed(5)}
+									</strong>
+								</div>
+								<div>
+									<span>Onset threshold</span>
+									<strong>{microphoneDiagnostics.onsetThreshold.toFixed(5)}</strong>
+								</div>
+								<div>
+									<span>Last detected hit</span>
+									<strong>
+										{microphoneDiagnostics.millisecondsSinceLastOnset === null
+											? 'none'
+											: `${Math.round(
+													microphoneDiagnostics.millisecondsSinceLastOnset
+												)} ms ago`}
+									</strong>
+								</div>
+							</div>
+							<p class="diagnostics-hint">
+								Tap your instrument and check whether RMS and peak rise.
+							</p>
+						{:else}
+							<p class="diagnostics-hint">Waiting for microphone samples…</p>
+						{/if}
+					</details>
 				{/if}
 			</div>
 
@@ -1312,6 +1376,59 @@
 	.mic-error {
 		margin: -7px 0 0;
 		text-align: left;
+	}
+
+	.mic-diagnostics {
+		display: grid;
+		gap: 9px;
+		margin-top: 2px;
+		padding-top: 10px;
+		border-top: 1px solid rgb(226 241 226 / 12%);
+		color: #89978f;
+		font-size: 9px;
+	}
+
+	.mic-diagnostics summary {
+		width: fit-content;
+		color: #a4d2a7;
+		cursor: pointer;
+		font-size: 9px;
+		font-weight: 700;
+		letter-spacing: 0.06em;
+	}
+
+	.diagnostics-grid {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: 9px 12px;
+	}
+
+	.diagnostics-grid > div {
+		display: grid;
+		min-width: 0;
+		gap: 3px;
+	}
+
+	.diagnostics-grid span {
+		color: #73827b;
+		font-size: 8px;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+	}
+
+	.diagnostics-grid strong {
+		overflow-wrap: anywhere;
+		color: #c3d6c6;
+		font-size: 9px;
+		font-variant-numeric: tabular-nums;
+		font-weight: 500;
+	}
+
+	.diagnostics-hint {
+		margin: 0;
+		color: #73827b;
+		font-size: 9px;
+		line-height: 1.4;
 	}
 
 	.feedback-history {

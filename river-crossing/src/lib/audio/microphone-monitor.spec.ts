@@ -56,26 +56,45 @@ describe('MicrophoneMonitor', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('resumes its audio context before requesting microphone access', async () => {
+	it('connects a silent analysis graph and reports microphone diagnostics', async () => {
 		const startupOrder: string[] = [];
+		const destination = {};
+		const analyserConnect = vi.fn();
+		const gainConnect = vi.fn();
+		const gain = { value: 1 };
+		const audioTrack = { readyState: 'live', muted: false };
+		const diagnosticsListener = vi.fn();
+		let animationFrameCallback: FrameRequestCallback = () => {};
+		const analyser = {
+			fftSize: 0,
+			smoothingTimeConstant: 0,
+			getFloatTimeDomainData: vi.fn(),
+			connect: analyserConnect,
+			disconnect: vi.fn()
+		};
+		const silentOutput = {
+			gain,
+			connect: gainConnect,
+			disconnect: vi.fn()
+		};
 		const stream = {
-			getTracks: () => [{ stop: vi.fn() }]
+			getTracks: () => [{ stop: vi.fn() }],
+			getAudioTracks: () => [audioTrack]
 		};
 
 		class TestAudioContext {
 			sampleRate = 48_000;
+			destination = destination;
+			state: AudioContextState = 'suspended';
 
 			async resume(): Promise<void> {
+				this.state = 'running';
 				startupOrder.push('resume');
 			}
 
 			createAnalyser() {
 				startupOrder.push('createAnalyser');
-				return {
-					fftSize: 0,
-					smoothingTimeConstant: 0,
-					getFloatTimeDomainData: vi.fn()
-				};
+				return analyser;
 			}
 
 			createMediaStreamSource() {
@@ -84,6 +103,11 @@ describe('MicrophoneMonitor', () => {
 					connect: vi.fn(),
 					disconnect: vi.fn()
 				};
+			}
+
+			createGain() {
+				startupOrder.push('createGain');
+				return silentOutput;
 			}
 
 			close(): Promise<void> {
@@ -101,19 +125,36 @@ describe('MicrophoneMonitor', () => {
 			}
 		});
 		vi.stubGlobal('window', {
-			requestAnimationFrame: () => 1,
+			requestAnimationFrame: (callback: FrameRequestCallback) => {
+				animationFrameCallback = callback;
+				return 1;
+			},
 			cancelAnimationFrame: vi.fn()
 		});
 
-		const monitor = new MicrophoneMonitor(vi.fn(), vi.fn());
+		const monitor = new MicrophoneMonitor(vi.fn(), vi.fn(), diagnosticsListener);
 		await monitor.start();
 
 		expect(startupOrder).toEqual([
 			'resume',
 			'getUserMedia',
 			'createAnalyser',
-			'createMediaStreamSource'
+			'createMediaStreamSource',
+			'createGain'
 		]);
+		expect(gain.value).toBe(0);
+		expect(analyserConnect).toHaveBeenCalledWith(silentOutput);
+		expect(gainConnect).toHaveBeenCalledWith(destination);
+		animationFrameCallback(performance.now());
+		expect(diagnosticsListener).toHaveBeenCalledWith(
+			expect.objectContaining({
+				audioContextState: 'running',
+				trackState: 'live',
+				trackMuted: false,
+				rms: 0,
+				peak: 0
+			})
+		);
 
 		monitor.destroy();
 	});
