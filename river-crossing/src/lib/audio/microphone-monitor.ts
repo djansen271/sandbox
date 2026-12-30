@@ -15,7 +15,7 @@ type HitListener = (hit: MicrophoneHit) => void;
 type LevelListener = (level: number) => void;
 
 export class OnsetDetector {
-	private noiseFloor = 0.005;
+	private noiseFloor = 0.0005;
 	private previousLevel = 0;
 	private lastHitAtMs = Number.NEGATIVE_INFINITY;
 	private sensitivity = 5;
@@ -29,15 +29,15 @@ export class OnsetDetector {
 	}
 
 	reset(): void {
-		this.noiseFloor = 0.005;
+		this.noiseFloor = 0.0005;
 		this.previousLevel = 0;
 		this.lastHitAtMs = Number.NEGATIVE_INFINITY;
 	}
 
 	detect(level: number, timestampMs: number): boolean {
 		const threshold =
-			Math.max(0.006, this.noiseFloor * 4) * (1.5 - this.sensitivity * 0.1);
-		const isRising = level - this.previousLevel >= Math.max(0.003, threshold * 0.35);
+			Math.max(0.003, this.noiseFloor * 4) * (1.5 - this.sensitivity * 0.1);
+		const isRising = level - this.previousLevel >= Math.max(0.0005, threshold * 0.35);
 		const isAboveThreshold = level >= threshold;
 		const isOutsideCooldown = timestampMs - this.lastHitAtMs >= 120;
 
@@ -90,7 +90,7 @@ export class MicrophoneMonitor {
 				audio: {
 					echoCancellation: false,
 					noiseSuppression: false,
-					autoGainControl: false
+					autoGainControl: true
 				}
 			});
 			this.analyser = this.audioContext.createAnalyser();

@@ -210,7 +210,7 @@
 	}
 
 	function updateInputLevel(level: number): void {
-		inputLevel = Math.min(1, level * 8);
+		inputLevel = Math.min(1, level * 32);
 	}
 
 	function handleMicrophoneHit(hit: MicrophoneHit): void {

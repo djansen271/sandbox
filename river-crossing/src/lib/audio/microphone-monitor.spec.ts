@@ -41,6 +41,14 @@ describe('OnsetDetector', () => {
 
 		expect(detector.detect(0.012, 20)).toBe(true);
 	});
+
+	it('detects low-amplitude input at maximum sensitivity', () => {
+		const detector = new OnsetDetector();
+		detector.setSensitivity(10);
+
+		expect(detector.detect(0.0001, 0)).toBe(false);
+		expect(detector.detect(0.0015, 20)).toBe(true);
+	});
 });
 
 describe('MicrophoneMonitor', () => {
