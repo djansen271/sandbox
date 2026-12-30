@@ -83,17 +83,16 @@ export class MicrophoneMonitor {
 			throw new Error('Microphone access requires HTTPS or localhost in a supported browser.');
 		}
 
-		this.stream = await navigator.mediaDevices.getUserMedia({
-			audio: {
-				echoCancellation: false,
-				noiseSuppression: false,
-				autoGainControl: false
-			}
-		});
-
+		this.audioContext = new AudioContext();
 		try {
-			this.audioContext = new AudioContext();
 			await this.audioContext.resume();
+			this.stream = await navigator.mediaDevices.getUserMedia({
+				audio: {
+					echoCancellation: false,
+					noiseSuppression: false,
+					autoGainControl: false
+				}
+			});
 			this.analyser = this.audioContext.createAnalyser();
 			this.analyser.fftSize = this.samples.length;
 			this.analyser.smoothingTimeConstant = 0;
