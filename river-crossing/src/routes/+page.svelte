@@ -608,7 +608,7 @@
 									</strong>
 								</div>
 								<div>
-									<span>Onset threshold</span>
+									<span>Peak onset threshold</span>
 									<strong>{microphoneDiagnostics.onsetThreshold.toFixed(5)}</strong>
 								</div>
 								<div>

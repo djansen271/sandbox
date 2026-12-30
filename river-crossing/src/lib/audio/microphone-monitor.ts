@@ -27,6 +27,7 @@ type DiagnosticsListener = (diagnostics: MicrophoneDiagnostics) => void;
 
 export class OnsetDetector {
 	private noiseFloor = 0.0001;
+	private hasPreviousLevel = false;
 	private threshold = 0;
 	private previousLevel = 0;
 	private lastHitAtMs = Number.NEGATIVE_INFINITY;
@@ -46,14 +47,24 @@ export class OnsetDetector {
 
 	reset(): void {
 		this.noiseFloor = 0.0001;
+		this.hasPreviousLevel = false;
 		this.threshold = 0;
 		this.previousLevel = 0;
 		this.lastHitAtMs = Number.NEGATIVE_INFINITY;
 	}
 
 	detect(level: number, timestampMs: number): boolean {
+		if (!this.hasPreviousLevel) {
+			this.noiseFloor = level;
+			this.previousLevel = level;
+			this.hasPreviousLevel = true;
+			this.threshold =
+				Math.max(0.0002, this.noiseFloor * 2) * (1.5 - this.sensitivity * 0.1);
+			return false;
+		}
+
 		this.threshold =
-			Math.max(0.0002, this.noiseFloor * 4) * (1.5 - this.sensitivity * 0.1);
+			Math.max(0.0002, this.noiseFloor * 2) * (1.5 - this.sensitivity * 0.1);
 		const isRising =
 			level - this.previousLevel >= Math.max(0.00005, this.threshold * 0.35);
 		const isAboveThreshold = level >= this.threshold;
@@ -179,7 +190,7 @@ export class MicrophoneMonitor {
 		const captureTimeMs = nowMs - (this.samples.length / this.audioContext.sampleRate) * 500;
 
 		this.onLevel(level);
-		if (this.onsetDetector.detect(level, captureTimeMs)) {
+		if (this.onsetDetector.detect(peak, captureTimeMs)) {
 			this.lastOnsetAtMs = captureTimeMs;
 			this.onHit({ occurredAtMs: captureTimeMs, level });
 		}

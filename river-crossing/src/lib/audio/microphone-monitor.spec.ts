@@ -21,7 +21,8 @@ describe('OnsetDetector', () => {
 
 	it('ignores another transient during the hit cooldown', () => {
 		const detector = new OnsetDetector();
-		detector.detect(0.12, 0);
+		detector.detect(0.0001, 0);
+		detector.detect(0.12, 20);
 		detector.detect(0.01, 40);
 
 		expect(detector.detect(0.12, 80)).toBe(false);
@@ -29,7 +30,8 @@ describe('OnsetDetector', () => {
 
 	it('detects a new hit after the cooldown has elapsed', () => {
 		const detector = new OnsetDetector();
-		detector.detect(0.12, 0);
+		detector.detect(0.0001, 0);
+		detector.detect(0.12, 20);
 		detector.detect(0.01, 40);
 
 		expect(detector.detect(0.12, 140)).toBe(true);
@@ -39,6 +41,7 @@ describe('OnsetDetector', () => {
 		const detector = new OnsetDetector();
 		detector.setSensitivity(10);
 
+		detector.detect(0.0001, 0);
 		expect(detector.detect(0.012, 20)).toBe(true);
 	});
 
@@ -56,7 +59,7 @@ describe('MicrophoneMonitor', () => {
 		vi.unstubAllGlobals();
 	});
 
-	it('connects a silent analysis graph and reports microphone diagnostics', async () => {
+	it('connects a silent analysis graph, detects transients, and reports microphone diagnostics', async () => {
 		const startupOrder: string[] = [];
 		const destination = {};
 		const analyserConnect = vi.fn();
@@ -64,11 +67,16 @@ describe('MicrophoneMonitor', () => {
 		const gain = { value: 1 };
 		const audioTrack = { readyState: 'live', muted: false };
 		const diagnosticsListener = vi.fn();
+		const hitListener = vi.fn();
+		let sampleValue = 0;
 		let animationFrameCallback: FrameRequestCallback = () => {};
 		const analyser = {
 			fftSize: 0,
 			smoothingTimeConstant: 0,
-			getFloatTimeDomainData: vi.fn(),
+			getFloatTimeDomainData: vi.fn((samples: Float32Array) => {
+				samples.fill(0);
+				samples[0] = sampleValue;
+			}),
 			connect: analyserConnect,
 			disconnect: vi.fn()
 		};
@@ -132,7 +140,9 @@ describe('MicrophoneMonitor', () => {
 			cancelAnimationFrame: vi.fn()
 		});
 
-		const monitor = new MicrophoneMonitor(vi.fn(), vi.fn(), diagnosticsListener);
+		const inputLevelListener = vi.fn();
+		const monitor = new MicrophoneMonitor(hitListener, inputLevelListener, diagnosticsListener);
+		monitor.setSensitivity(10);
 		await monitor.start();
 
 		expect(startupOrder).toEqual([
@@ -146,6 +156,12 @@ describe('MicrophoneMonitor', () => {
 		expect(analyserConnect).toHaveBeenCalledWith(silentOutput);
 		expect(gainConnect).toHaveBeenCalledWith(destination);
 		animationFrameCallback(performance.now());
+		sampleValue = 0.005;
+		animationFrameCallback(performance.now());
+		expect(inputLevelListener).toHaveBeenLastCalledWith(
+			expect.closeTo(Math.sqrt((sampleValue * sampleValue) / 1024), 8)
+		);
+		expect(hitListener).toHaveBeenCalledOnce();
 		expect(diagnosticsListener).toHaveBeenCalledWith(
 			expect.objectContaining({
 				audioContextState: 'running',
