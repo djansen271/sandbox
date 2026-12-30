@@ -15,7 +15,7 @@ describe('OnsetDetector', () => {
 	it('detects a sharp hit above the ambient level', () => {
 		const detector = new OnsetDetector();
 
-		expect(detector.detect(0.002, 0)).toBe(false);
+		expect(detector.detect(0.0001, 0)).toBe(false);
 		expect(detector.detect(0.12, 20)).toBe(true);
 	});
 
@@ -47,7 +47,7 @@ describe('OnsetDetector', () => {
 		detector.setSensitivity(10);
 
 		expect(detector.detect(0.0001, 0)).toBe(false);
-		expect(detector.detect(0.0015, 20)).toBe(true);
+		expect(detector.detect(0.0003, 20)).toBe(true);
 	});
 });
 
